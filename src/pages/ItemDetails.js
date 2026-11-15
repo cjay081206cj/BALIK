@@ -1,0 +1,77 @@
+import React, { useState } from "react";
+import { ScrollView, View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
+import StatusBadge from "../components/StatusBadge";
+import { useItems } from "../context/ItemContext";
+import { colors } from "../styles/theme";
+
+export default function ItemDetails({ item, onBack }) {
+  const { requestClaim, updateItem } = useItems();
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState("");
+
+  const submitClaim = () => {
+    if (!name.trim() || !message.trim()) {
+      Alert.alert("Complete the form", "Enter your name and explain how you can identify this item.");
+      return;
+    }
+    requestClaim(item.id, name.trim(), message.trim());
+    Alert.alert("Claim request sent", "The item is now marked as Pending Claim on this device.");
+    onBack();
+  };
+
+  return (
+    <ScrollView contentContainerStyle={styles.page}>
+      <TouchableOpacity onPress={onBack}><Text style={styles.back}>← Back</Text></TouchableOpacity>
+      <View style={styles.photo}><Text style={styles.photoIcon}>▧</Text><Text style={styles.photoText}>ITEM PHOTO</Text></View>
+      <Text style={styles.type}>{item.type.toUpperCase()} ITEM</Text>
+      <Text style={styles.title}>{item.title}</Text>
+      <StatusBadge status={item.status} />
+      <View style={styles.infoCard}>
+        {[
+          ["Category", item.category],
+          ["Location", item.location],
+          ["Date", item.date],
+          ["Reported by", item.reporter],
+        ].map(([label, value]) => (
+          <View key={label} style={styles.infoRow}><Text style={styles.infoLabel}>{label}</Text><Text style={styles.infoValue}>{value || "Not provided"}</Text></View>
+        ))}
+      </View>
+      <Text style={styles.heading}>Description</Text>
+      <Text style={styles.description}>{item.description}</Text>
+
+      {item.type === "Found" && item.status !== "Returned" && (
+        <View style={styles.claimCard}>
+          <Text style={styles.heading}>Is this your item?</Text>
+          <Text style={styles.help}>Submit a claim request and describe a detail that can help verify ownership.</Text>
+          <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Your full name" placeholderTextColor={colors.muted} />
+          <TextInput style={[styles.input, styles.message]} value={message} onChangeText={setMessage} placeholder="Describe identifying details..." placeholderTextColor={colors.muted} multiline />
+          <TouchableOpacity style={styles.button} onPress={submitClaim}><Text style={styles.buttonText}>Request to claim</Text></TouchableOpacity>
+        </View>
+      )}
+      <Text style={styles.disclaimer}>For safety, arrange item verification through authorized campus personnel. Do not publish passwords, ID numbers, or other sensitive information.</Text>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  page: { padding: 20, paddingBottom: 35 },
+  back: { color: colors.blue, fontSize: 13, fontWeight: "800", marginBottom: 15 },
+  photo: { height: 175, backgroundColor: colors.lightBlue, borderRadius: 18, alignItems: "center", justifyContent: "center", marginBottom: 18 },
+  photoIcon: { color: colors.blue, fontSize: 45 },
+  photoText: { color: colors.blue, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginTop: 5 },
+  type: { color: colors.blue, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
+  title: { color: colors.navy, fontSize: 25, fontWeight: "900", marginVertical: 7 },
+  infoCard: { backgroundColor: colors.white, borderRadius: 13, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 18 },
+  infoRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F0F1F3" },
+  infoLabel: { color: colors.muted, fontSize: 11 },
+  infoValue: { color: colors.text, fontSize: 11, fontWeight: "700", maxWidth: "60%", textAlign: "right" },
+  heading: { color: colors.navy, fontSize: 15, fontWeight: "900", marginTop: 20, marginBottom: 7 },
+  description: { color: colors.muted, fontSize: 12, lineHeight: 19 },
+  claimCard: { backgroundColor: colors.white, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 15 },
+  help: { color: colors.muted, fontSize: 11, lineHeight: 17, marginBottom: 12 },
+  input: { backgroundColor: colors.background, borderRadius: 10, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 12, minHeight: 44, fontSize: 12, color: colors.text, marginTop: 9 },
+  message: { minHeight: 78, paddingTop: 12, textAlignVertical: "top" },
+  button: { backgroundColor: colors.blue, padding: 13, borderRadius: 10, alignItems: "center", marginTop: 12 },
+  buttonText: { color: colors.white, fontWeight: "900", fontSize: 12 },
+  disclaimer: { color: colors.muted, fontSize: 10, lineHeight: 15, marginTop: 20 },
+});
