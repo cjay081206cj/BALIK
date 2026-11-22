@@ -8,7 +8,7 @@ import { filterItems } from "../services/itemService";
 import { colors } from "../styles/theme";
 
 export default function BrowseItems({ onOpenItem }) {
-  const { items } = useItems();
+  const { items, ready, error } = useItems();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("All");
   const filtered = useMemo(() => filterItems(items, query, type, "All"), [items, query, type]);
@@ -24,7 +24,9 @@ export default function BrowseItems({ onOpenItem }) {
         ))}
       </View>
       <Text style={styles.resultCount}>{filtered.length} item(s) found</Text>
-      {filtered.length === 0 ? <Text style={styles.empty}>No matching items. Try another search.</Text> :
+      {error ? <Text style={styles.error}>Could not load reports: {error}</Text> :
+        !ready ? <Text style={styles.empty}>Loading reports...</Text> :
+        filtered.length === 0 ? <Text style={styles.empty}>No matching items. Try another search.</Text> :
         filtered.map((item) => <ItemCard key={item.id} item={item} onPress={() => onOpenItem(item)} />)}
     </ScrollView>
   );
@@ -38,4 +40,5 @@ const styles = StyleSheet.create({
   selectedText: { color: colors.white },
   resultCount: { color: colors.muted, fontSize: 11, marginBottom: 10 },
   empty: { color: colors.muted, fontSize: 12, paddingVertical: 20 },
+  error: { color: colors.red, fontSize: 12, paddingVertical: 20 },
 });

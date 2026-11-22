@@ -6,9 +6,10 @@ import { useItems } from "../context/ItemContext";
 import { colors } from "../styles/theme";
 
 export default function Home({ onBrowse, onOpenItem }) {
-  const { items, ready } = useItems();
-  const lostCount = items.filter((x) => x.type === "Lost" && x.status !== "Returned").length;
-  const foundCount = items.filter((x) => x.type === "Found" && x.status !== "Returned").length;
+  const { items, ready, error } = useItems();
+  const lostCount = items.filter((x) => x.type === "Lost" && x.status !== "Returned" && x.status !== "Archived").length;
+  const foundCount = items.filter((x) => x.type === "Found" && x.status !== "Returned" && x.status !== "Archived").length;
+  const recentItems = items.filter((item) => item.status !== "Archived");
 
   return (
     <ScrollView contentContainerStyle={styles.page}>
@@ -31,9 +32,10 @@ export default function Home({ onBrowse, onOpenItem }) {
         <Text style={styles.sectionTitle}>Recently reported</Text>
         <TouchableOpacity onPress={onBrowse}><Text style={styles.seeAll}>See all</Text></TouchableOpacity>
       </View>
-      {!ready ? <Text style={styles.empty}>Loading saved reports...</Text> :
-        items.length === 0 ? <Text style={styles.empty}>No reports yet. Be the first to submit one.</Text> :
-        items.slice(0, 4).map((item) => <ItemCard key={item.id} item={item} onPress={() => onOpenItem(item)} />)}
+      {error ? <Text style={styles.empty}>Could not load reports: {error}</Text> :
+        !ready ? <Text style={styles.empty}>Loading reports...</Text> :
+        recentItems.length === 0 ? <Text style={styles.empty}>No reports yet. Be the first to submit one.</Text> :
+        recentItems.slice(0, 4).map((item) => <ItemCard key={item.id} item={item} onPress={() => onOpenItem(item)} />)}
       <Text style={styles.footer}>BALIK · Helping campus belongings find their way home.</Text>
     </ScrollView>
   );

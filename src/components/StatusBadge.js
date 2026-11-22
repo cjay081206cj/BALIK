@@ -7,7 +7,9 @@ export default function StatusBadge({ status }) {
     ? [styles.badge, styles.returned]
     : status === "Pending Claim"
       ? [styles.badge, styles.pending]
-      : [styles.badge, styles.open];
+      : status === "Archived"
+        ? [styles.badge, styles.archived]
+        : [styles.badge, styles.open];
   return <View style={style}><Text style={styles.text}>{status || "Open"}</Text></View>;
 }
 
@@ -16,5 +18,6 @@ const styles = StyleSheet.create({
   open: { backgroundColor: colors.lightBlue },
   pending: { backgroundColor: colors.lightOrange },
   returned: { backgroundColor: colors.lightGreen },
+  archived: { backgroundColor: colors.lightOrange },
   text: { fontSize: 10, fontWeight: "800", color: colors.navy },
 });

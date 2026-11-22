@@ -2,21 +2,30 @@ import React, { useState } from "react";
 import { ScrollView, View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
 import StatusBadge from "../components/StatusBadge";
 import { useItems } from "../context/ItemContext";
+import { useAuth } from "../context/AuthContext";
 import { colors } from "../styles/theme";
 
-export default function ItemDetails({ item, onBack }) {
-  const { requestClaim, updateItem } = useItems();
-  const [name, setName] = useState("");
+export default function ItemDetails({ item, onBack, onSignIn }) {
+  const { requestClaim } = useItems();
+  const { user, profile } = useAuth();
   const [message, setMessage] = useState("");
+  const [busy, setBusy] = useState(false);
 
-  const submitClaim = () => {
-    if (!name.trim() || !message.trim()) {
-      Alert.alert("Complete the form", "Enter your name and explain how you can identify this item.");
+  const submitClaim = async () => {
+    if (!message.trim()) {
+      Alert.alert("Complete the form", "Explain how you can identify this item.");
       return;
     }
-    requestClaim(item.id, name.trim(), message.trim());
-    Alert.alert("Claim request sent", "The item is now marked as Pending Claim on this device.");
-    onBack();
+    setBusy(true);
+    try {
+      await requestClaim(item.id, message.trim());
+      Alert.alert("Claim request sent", "An administrator will review your request.");
+      onBack();
+    } catch (error) {
+      Alert.alert("Could not submit claim", error.message);
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
@@ -39,14 +48,27 @@ export default function ItemDetails({ item, onBack }) {
       <Text style={styles.heading}>Description</Text>
       <Text style={styles.description}>{item.description}</Text>
 
-      {item.type === "Found" && item.status !== "Returned" && (
+      {item.type === "Found" && item.status === "Open" && (
         <View style={styles.claimCard}>
           <Text style={styles.heading}>Is this your item?</Text>
-          <Text style={styles.help}>Submit a claim request and describe a detail that can help verify ownership.</Text>
-          <TextInput style={styles.input} value={name} onChangeText={setName} placeholder="Your full name" placeholderTextColor={colors.muted} />
-          <TextInput style={[styles.input, styles.message]} value={message} onChangeText={setMessage} placeholder="Describe identifying details..." placeholderTextColor={colors.muted} multiline />
-          <TouchableOpacity style={styles.button} onPress={submitClaim}><Text style={styles.buttonText}>Request to claim</Text></TouchableOpacity>
+          {!user ? (
+            <>
+              <Text style={styles.help}>Sign in to submit a claim. Your account name will be shared with the administrator reviewing it.</Text>
+              <TouchableOpacity style={styles.button} onPress={onSignIn}><Text style={styles.buttonText}>Sign in to claim</Text></TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.help}>Claiming as {profile?.full_name || user.email}. Describe a detail that can help verify ownership.</Text>
+              <TextInput style={[styles.input, styles.message]} value={message} onChangeText={setMessage} placeholder="Describe identifying details..." placeholderTextColor={colors.muted} multiline />
+              <TouchableOpacity disabled={busy} style={styles.button} onPress={submitClaim}>
+                <Text style={styles.buttonText}>{busy ? "Sending..." : "Request to claim"}</Text>
+              </TouchableOpacity>
+            </>
+          )}
         </View>
+      )}
+      {item.type === "Found" && item.status === "Pending Claim" && (
+        <Text style={styles.help}>A claim for this item is under administrator review.</Text>
       )}
       <Text style={styles.disclaimer}>For safety, arrange item verification through authorized campus personnel. Do not publish passwords, ID numbers, or other sensitive information.</Text>
     </ScrollView>

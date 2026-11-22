@@ -1,59 +1,133 @@
-import React, { createContext, useContext } from "react";
-import useLocalStorage from "../hooks/useLocalStorage";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { useAuth } from "./AuthContext";
+import { supabase } from "../services/supabase";
 
 const ItemContext = createContext(null);
 
-const starterItems = [
-  {
-    id: "demo-1", title: "Black water bottle", category: "Bottle",
-    description: "Matte black insulated bottle with a small sticker near the bottom.",
-    location: "Library, 2nd floor", date: "2026-11-12", type: "Found",
-    status: "Open", reporter: "Sample Student", imageUrl: "",
-    createdAt: "2026-11-12T09:00:00.000Z",
-  },
-  {
-    id: "demo-2", title: "Blue pencil case", category: "School Supplies",
-    description: "Small blue fabric pencil case. Has a name tag inside.",
-    location: "Room 204", date: "2026-11-13", type: "Lost",
-    status: "Open", reporter: "Sample Student", imageUrl: "",
-    createdAt: "2026-11-13T10:30:00.000Z",
-  },
-  {
-    id: "demo-3", title: "Set of keys", category: "Personal Items",
-    description: "Three silver keys with a round green keychain.",
-    location: "Canteen", date: "2026-11-14", type: "Found",
-    status: "Pending Claim", reporter: "Sample Student", imageUrl: "",
-    createdAt: "2026-11-14T08:15:00.000Z",
-  },
-];
+function mapItem(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    category: row.category,
+    description: row.description,
+    location: row.location,
+    date: row.item_date,
+    type: row.type,
+    status: row.status,
+    reporter: row.reporter,
+    imageUrl: row.image_url,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+  };
+}
 
 export function ItemProvider({ children }) {
-  const [items, setItems, ready] = useLocalStorage("balik:items", starterItems);
+  const { user, profile } = useAuth();
+  const [items, setItems] = useState([]);
+  const [claims, setClaims] = useState([]);
+  const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
 
-  const addItem = (details) => {
-    const item = {
-      ...details,
-      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      status: "Open",
-      createdAt: new Date().toISOString(),
-    };
-    setItems((current) => [item, ...current]);
-    return item;
+  const refresh = useCallback(async () => {
+    if (!supabase) throw new Error("Supabase is not configured.");
+    const { data: itemRows, error: itemError } = await supabase
+      .from("items")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (itemError) throw itemError;
+
+    let claimRows = [];
+    if (user) {
+      const { data, error: claimError } = await supabase
+        .from("claims")
+        .select("id, item_id, claimant_id, claimant_name, message, status, created_at, items(title, type, location)")
+        .order("created_at", { ascending: false });
+      if (claimError) throw claimError;
+      claimRows = data;
+    }
+
+    setItems(itemRows.map(mapItem));
+    setClaims(claimRows);
+    setError("");
+  }, [user?.id]);
+
+  useEffect(() => {
+    if (!supabase) {
+      setReady(true);
+      return undefined;
+    }
+    let active = true;
+    setReady(false);
+    refresh()
+      .catch((loadError) => {
+        console.error("Could not load BALIK reports:", loadError);
+        if (active) setError(loadError.message);
+      })
+      .finally(() => {
+        if (active) setReady(true);
+      });
+    return () => { active = false; };
+  }, [refresh, user?.id]);
+
+  const addItem = async (details) => {
+    if (!user) throw new Error("Sign in before submitting a report.");
+
+    const { data, error: insertError } = await supabase
+      .from("items")
+      .insert({
+        created_by: user.id,
+        title: details.title,
+        type: details.type,
+        category: details.category,
+        description: details.description,
+        location: details.location,
+        item_date: details.date,
+        reporter: details.reporter,
+        image_url: details.imageUrl,
+      })
+      .select()
+      .single();
+    if (insertError) throw insertError;
+
+    setItems((current) => [mapItem(data), ...current]);
+    return data;
   };
 
-  const updateItem = (id, changes) => {
-    setItems((current) => current.map((item) => item.id === id ? { ...item, ...changes } : item));
-  };
+  const requestClaim = async (itemId, message) => {
+    if (!user) throw new Error("Sign in before submitting a claim.");
 
-  const requestClaim = (id, claimantName, message) => {
-    updateItem(id, {
-      status: "Pending Claim",
-      claimRequest: { claimantName, message, requestedAt: new Date().toISOString() },
+    const { error: claimError } = await supabase.from("claims").insert({
+      item_id: itemId,
+      claimant_id: user.id,
+      claimant_name: profile?.full_name || user.email,
+      message,
     });
+    if (claimError) throw claimError;
+    await refresh();
+  };
+
+  const resolveClaim = async (claimId, status) => {
+    const { error: updateError } = await supabase
+      .from("claims")
+      .update({ status })
+      .eq("id", claimId);
+    if (updateError) throw updateError;
+    await refresh();
+  };
+
+  const updateItemStatus = async (itemId, status) => {
+    const { error: updateError } = await supabase
+      .from("items")
+      .update({ status })
+      .eq("id", itemId);
+    if (updateError) throw updateError;
+    await refresh();
   };
 
   return (
-    <ItemContext.Provider value={{ items, addItem, updateItem, requestClaim, ready }}>
+    <ItemContext.Provider
+      value={{ items, claims, ready, error, addItem, requestClaim, resolveClaim, updateItemStatus, refresh }}
+    >
       {children}
     </ItemContext.Provider>
   );
