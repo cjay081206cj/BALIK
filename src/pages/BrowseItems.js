@@ -7,14 +7,17 @@ import { useItems } from "../context/ItemContext";
 import { filterItems } from "../services/itemService";
 import { colors } from "../styles/theme";
 
-export default function BrowseItems({ onOpenItem }) {
+export default function BrowseItems({ onOpenItem, hideNavbar = false }) {
   const { items, ready, error } = useItems();
   const [query, setQuery] = useState("");
   const [type, setType] = useState("All");
-  const filtered = useMemo(() => filterItems(items, query, type, "All"), [items, query, type]);
+  const filtered = useMemo(
+    () => filterItems(items.filter((item) => item.reviewStatus === "approved"), query, type, "All"),
+    [items, query, type]
+  );
   return (
     <ScrollView contentContainerStyle={styles.page}>
-      <Navbar title="Browse items" subtitle="Search through lost and found reports." />
+      {!hideNavbar && <Navbar title="Browse items" subtitle="Search through lost and found reports." />}
       <SearchBar value={query} onChangeText={setQuery} placeholder="Item, category, or location..." />
       <View style={styles.filters}>
         {["All", "Lost", "Found"].map((option) => (

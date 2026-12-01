@@ -20,7 +20,7 @@ const Field = ({ label, value, onChangeText, placeholder, multiline = false }) =
   </View>
 );
 
-export default function ReportItem({ onSubmitted }) {
+export default function ReportItem({ onSubmitted, hideNavbar = false }) {
   const { addItem } = useItems();
   const [type, setType] = useState("Lost");
   const [title, setTitle] = useState("");
@@ -46,7 +46,7 @@ export default function ReportItem({ onSubmitted }) {
         reporter: "BALIK user",
         imageUrl: imageUrl.trim(),
       });
-      Alert.alert("Report submitted", "Your item report has been added to BALIK.");
+      Alert.alert("Report submitted", "Your report is awaiting admin review. It will appear in Browse after approval.");
       setTitle(""); setDescription(""); setLocation(""); setImageUrl("");
       setType("Lost"); setCategory("Personal Items");
       onSubmitted?.();
@@ -57,7 +57,7 @@ export default function ReportItem({ onSubmitted }) {
 
   return (
     <ScrollView contentContainerStyle={styles.page} keyboardShouldPersistTaps="handled">
-      <Navbar title="Report an item" subtitle="Give enough details to help identify the item." />
+      {!hideNavbar && <Navbar title="Report an item" subtitle="Give enough details to help identify the item." />}
       <Text style={styles.label}>What are you reporting?</Text>
       <View style={styles.typeRow}>
         {["Lost", "Found"].map((v) => (

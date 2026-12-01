@@ -13,14 +13,16 @@ function mergeMessages(current, incoming) {
   );
 }
 
-export default function ClaimChat({ claim, onBack }) {
-  const { user, profile } = useAuth();
+export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
+  const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const scrollRef = useRef(null);
+  const isClaimant = claim.claimant_id === user?.id;
+  const otherParticipantName = isClaimant ? "Item reporter" : claim.claimant_name || "Claimant";
 
   useEffect(() => {
     let active = true;
@@ -94,10 +96,12 @@ export default function ClaimChat({ claim, onBack }) {
   return (
     <View style={styles.page}>
       <TouchableOpacity onPress={onBack}><Text style={styles.back}>← Back</Text></TouchableOpacity>
-      <Navbar
-        title="Claim chat"
-        subtitle={`${claim.items?.title || "Item claim"} · ${claim.status}`}
-      />
+      {!hideNavbar && (
+        <Navbar
+          title="Item conversation"
+          subtitle={`With ${otherParticipantName} · ${claim.items?.title || "Item claim"} · ${claim.status}`}
+        />
+      )}
       <View style={styles.thread}>
         <ScrollView
           ref={scrollRef}
@@ -111,7 +115,7 @@ export default function ClaimChat({ claim, onBack }) {
             return (
               <View key={message.id} style={[styles.message, mine ? styles.ownMessage : styles.otherMessage]}>
                 <Text style={[styles.sender, mine && styles.ownSender]}>
-                  {mine ? "You" : profile?.role === "admin" ? claim.claimant_name : "BALIK admin"}
+                  {mine ? "You" : otherParticipantName}
                 </Text>
                 <Text style={[styles.body, mine && styles.ownBody]}>{message.body}</Text>
                 <Text style={[styles.time, mine && styles.ownTime]}>

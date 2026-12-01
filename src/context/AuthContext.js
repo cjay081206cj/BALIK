@@ -1,5 +1,7 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { supabase, supabaseConfigured } from "../services/supabase";
+import { Linking, Platform } from "react-native";
+import { setRememberSession, supabase, supabaseConfigured } from "../services/supabase";
+import { isAllowedAuthEmail } from "../services/authService";
 
 const AuthContext = createContext(null);
 
@@ -9,6 +11,7 @@ export function AuthProvider({ children }) {
   const [sessionLoading, setSessionLoading] = useState(true);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [recoveryMode, setRecoveryMode] = useState(false);
 
   useEffect(() => {
     if (!supabaseConfigured) {
@@ -17,26 +20,86 @@ export function AuthProvider({ children }) {
     }
 
     let active = true;
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+    const processRecoveryUrl = async (url) => {
+      if (!url) return false;
+      const fragment = url.includes("#")
+        ? url.split("#").slice(1).join("#")
+        : url.split("?").slice(1).join("?");
+      const params = new URLSearchParams(fragment);
+      if (params.get("type") !== "recovery") return false;
+
+      const accessToken = params.get("access_token");
+      const refreshToken = params.get("refresh_token");
+      if (!accessToken || !refreshToken) {
+        throw new Error("The password reset link is incomplete or expired. Request a new one.");
+      }
+
+      const { data, error } = await supabase.auth.setSession({
+        access_token: accessToken,
+        refresh_token: refreshToken,
+      });
+      if (error) throw error;
+      if (!isAllowedAuthEmail(data.session?.user?.email)) {
+        await supabase.auth.signOut({ scope: "local" });
+        throw new Error("This account is not allowed to use BALIK.");
+      }
+      if (active) {
+        setSession(data.session);
+        setRecoveryMode(true);
+      }
+
+      if (Platform.OS === "web" && typeof window !== "undefined") {
+        window.history.replaceState({}, document.title, window.location.pathname + window.location.search);
+      }
+      return true;
+    };
+
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      if (event === "PASSWORD_RECOVERY") setRecoveryMode(true);
+      if (nextSession && !isAllowedAuthEmail(nextSession.user.email)) {
+        setSession(null);
+        return;
+      }
       setSession(nextSession);
     });
 
-    supabase.auth.getSession()
-      .then(({ data, error }) => {
-        if (error) throw error;
-        if (active) setSession(data.session);
-      })
-      .catch((error) => {
+    const linkSubscription = Linking.addEventListener("url", ({ url }) => {
+      processRecoveryUrl(url).catch((error) => {
+        console.error("Could not open the password reset link:", error);
+        if (active) setProfileError(error.message);
+      });
+    });
+
+    const restoreSession = async () => {
+      try {
+        const initialUrl = Platform.OS === "web" && typeof window !== "undefined"
+          ? window.location.href
+          : await Linking.getInitialURL();
+        const isRecoveryLink = await processRecoveryUrl(initialUrl);
+        if (!isRecoveryLink) {
+          const { data, error } = await supabase.auth.getSession();
+          if (error) throw error;
+          if (data.session && !isAllowedAuthEmail(data.session.user.email)) {
+            const { error: signOutError } = await supabase.auth.signOut({ scope: "local" });
+            if (signOutError) throw signOutError;
+            if (active) setSession(null);
+          } else if (active) {
+            setSession(data.session);
+          }
+        }
+      } catch (error) {
         console.error("Could not restore the Supabase session:", error);
         if (active) setProfileError(error.message);
-      })
-      .finally(() => {
+      } finally {
         if (active) setSessionLoading(false);
-      });
+      }
+    };
+    restoreSession();
 
     return () => {
       active = false;
       subscription.unsubscribe();
+      linkSubscription.remove();
     };
   }, []);
 
@@ -74,20 +137,56 @@ export function AuthProvider({ children }) {
     return () => { active = false; };
   }, [session?.user?.id]);
 
-  const signIn = async (email, password) => {
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  const signIn = async (email, password, rememberMe = true) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!isAllowedAuthEmail(normalizedEmail)) {
+      throw new Error("Students must use @cvsu.edu.ph. The designated admin email is also allowed.");
+    }
+    await setRememberSession(rememberMe);
+    const { data, error } = await supabase.auth.signInWithPassword({
+      email: normalizedEmail,
+      password,
+    });
     if (error) throw error;
     return data;
   };
 
   const signUp = async (fullName, email, password) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!isAllowedAuthEmail(normalizedEmail)) {
+      throw new Error("Students must use @cvsu.edu.ph. Only the designated admin email may use another domain.");
+    }
+    const emailRedirectTo = Platform.OS === "web" && typeof window !== "undefined"
+      ? window.location.origin
+      : "balik://reset-password";
     const { data, error } = await supabase.auth.signUp({
-      email,
+      email: normalizedEmail,
       password,
-      options: { data: { full_name: fullName } },
+      options: { data: { full_name: fullName }, emailRedirectTo },
     });
     if (error) throw error;
     return data;
+  };
+
+  const sendPasswordReset = async (email) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!isAllowedAuthEmail(normalizedEmail)) {
+      throw new Error("Students must use @cvsu.edu.ph. The designated admin email is also allowed.");
+    }
+    const redirectTo = Platform.OS === "web" && typeof window !== "undefined"
+      ? window.location.origin
+      : "balik://reset-password";
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizedEmail, { redirectTo });
+    if (error) throw error;
+  };
+
+  const updatePassword = async (password) => {
+    if (password.length < 8) {
+      throw new Error("Use a password with at least 8 characters.");
+    }
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) throw error;
+    setRecoveryMode(false);
   };
 
   const signOut = async () => {
@@ -102,8 +201,11 @@ export function AuthProvider({ children }) {
         profile,
         loading: sessionLoading || profileLoading,
         profileError,
+        recoveryMode,
         signIn,
         signUp,
+        sendPasswordReset,
+        updatePassword,
         signOut,
       }}
     >

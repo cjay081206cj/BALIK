@@ -16,6 +16,14 @@ export default function ItemCard({ item, onPress }) {
           <Text style={styles.title} numberOfLines={1}>{item.title}</Text>
           <Text style={styles.meta}>{item.category} · {item.location}</Text>
           <Text style={styles.date}>{item.date}</Text>
+          {item.reviewStatus && item.reviewStatus !== "approved" && (
+            <Text style={styles.reviewStatus}>
+              {item.reviewStatus === "pending" ? "Awaiting admin review" : "Report rejected"}
+            </Text>
+          )}
+          {item.reviewStatus === "rejected" && !!item.rejectionReason && (
+            <Text style={styles.rejectionReason} numberOfLines={2}>{item.rejectionReason}</Text>
+          )}
         </View>
       </View>
     </TouchableOpacity>
@@ -33,4 +41,6 @@ const styles = StyleSheet.create({
   title: { color: colors.text, fontSize: 15, fontWeight: "800", marginTop: 5 },
   meta: { color: colors.muted, fontSize: 11, marginTop: 4 },
   date: { color: colors.muted, fontSize: 10, marginTop: 5 },
+  reviewStatus: { color: colors.blue, fontSize: 10, fontWeight: "800", marginTop: 6, textTransform: "capitalize" },
+  rejectionReason: { color: colors.red, fontSize: 10, marginTop: 4 },
 });

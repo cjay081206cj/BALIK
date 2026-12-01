@@ -14,6 +14,9 @@ function mapItem(row) {
     date: row.item_date,
     type: row.type,
     status: row.status,
+    reviewStatus: row.review_status,
+    rejectionReason: row.rejection_reason,
+    reviewedAt: row.reviewed_at,
     reporter: row.reporter,
     imageUrl: row.image_url,
     createdBy: row.created_by,
@@ -25,6 +28,8 @@ export function ItemProvider({ children }) {
   const { user, profile } = useAuth();
   const [items, setItems] = useState([]);
   const [claims, setClaims] = useState([]);
+  const [notifications, setNotifications] = useState([]);
+  const [activityLogs, setActivityLogs] = useState([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
 
@@ -37,19 +42,41 @@ export function ItemProvider({ children }) {
     if (itemError) throw itemError;
 
     let claimRows = [];
+    let notificationRows = [];
+    let activityRows = [];
     if (user) {
       const { data, error: claimError } = await supabase
         .from("claims")
-        .select("id, item_id, claimant_id, claimant_name, message, status, created_at, items(title, type, location)")
+        .select("id, item_id, claimant_id, claimant_name, message, status, remarks, reviewed_at, created_at, items(title, type, location, created_by)")
         .order("created_at", { ascending: false });
       if (claimError) throw claimError;
       claimRows = data;
+
+      const { data: notificationsData, error: notificationsError } = await supabase
+        .from("notifications")
+        .select("id, title, message, entity_type, entity_id, read_at, created_at")
+        .order("created_at", { ascending: false })
+        .limit(30);
+      if (notificationsError) throw notificationsError;
+      notificationRows = notificationsData;
+
+      if (profile?.role === "admin") {
+        const { data: activityData, error: activityError } = await supabase
+          .from("activity_logs")
+          .select("id, actor_id, action, entity_type, entity_id, details, created_at")
+          .order("created_at", { ascending: false })
+          .limit(30);
+        if (activityError) throw activityError;
+        activityRows = activityData;
+      }
     }
 
     setItems(itemRows.map(mapItem));
     setClaims(claimRows);
+    setNotifications(notificationRows);
+    setActivityLogs(activityRows);
     setError("");
-  }, [user?.id]);
+  }, [user?.id, profile?.role]);
 
   useEffect(() => {
     if (!supabase) {
@@ -67,6 +94,48 @@ export function ItemProvider({ children }) {
         if (active) setReady(true);
       });
     return () => { active = false; };
+  }, [refresh, user?.id, profile?.role]);
+
+  useEffect(() => {
+    if (!supabase || !user) {
+      setNotifications([]);
+      return undefined;
+    }
+
+    let active = true;
+    const channel = supabase
+      .channel(`notifications-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "notifications",
+          filter: `recipient_id=eq.${user.id}`,
+        },
+        ({ new: notification }) => {
+          if (!active) return;
+          setNotifications((current) => current.some((entry) => entry.id === notification.id)
+            ? current
+            : [notification, ...current].slice(0, 30));
+          if (notification.entity_type === "claim") {
+            refresh().catch((loadError) => {
+              console.error("Could not refresh claim conversations:", loadError);
+              setError(loadError.message);
+            });
+          }
+        }
+      )
+      .subscribe((status) => {
+        if (active && (status === "CHANNEL_ERROR" || status === "TIMED_OUT")) {
+          console.warn("Live notifications could not connect.");
+        }
+      });
+
+    return () => {
+      active = false;
+      supabase.removeChannel(channel);
+    };
   }, [refresh, user?.id]);
 
   const addItem = async (details) => {
@@ -84,6 +153,7 @@ export function ItemProvider({ children }) {
         item_date: details.date,
         reporter: details.reporter,
         image_url: details.imageUrl,
+        review_status: "pending",
       })
       .select()
       .single();
@@ -106,13 +176,39 @@ export function ItemProvider({ children }) {
     await refresh();
   };
 
-  const resolveClaim = async (claimId, status) => {
-    const { error: updateError } = await supabase
-      .from("claims")
-      .update({ status })
-      .eq("id", claimId);
+  const resolveClaim = async (claimId, status, remarks = "") => {
+    const { error: updateError } = await supabase.rpc("admin_resolve_claim", {
+      p_claim_id: claimId,
+      p_status: status,
+      p_remarks: remarks,
+    });
     if (updateError) throw updateError;
     await refresh();
+  };
+
+  const reviewItem = async (itemId, reviewStatus, rejectionReason = "") => {
+    const { error: reviewError } = await supabase
+      .from("items")
+      .update({
+        review_status: reviewStatus,
+        rejection_reason: reviewStatus === "rejected" ? rejectionReason.trim() : null,
+      })
+      .eq("id", itemId);
+    if (reviewError) throw reviewError;
+    await refresh();
+  };
+
+  const markNotificationRead = async (notificationId) => {
+    const { error: updateError } = await supabase
+      .from("notifications")
+      .update({ read_at: new Date().toISOString() })
+      .eq("id", notificationId);
+    if (updateError) throw updateError;
+    setNotifications((current) => current.map((notification) =>
+      notification.id === notificationId
+        ? { ...notification, read_at: new Date().toISOString() }
+        : notification
+    ));
   };
 
   const updateItemStatus = async (itemId, status) => {
@@ -126,7 +222,21 @@ export function ItemProvider({ children }) {
 
   return (
     <ItemContext.Provider
-      value={{ items, claims, ready, error, addItem, requestClaim, resolveClaim, updateItemStatus, refresh }}
+      value={{
+        items,
+        claims,
+        notifications,
+        activityLogs,
+        ready,
+        error,
+        addItem,
+        requestClaim,
+        resolveClaim,
+        reviewItem,
+        updateItemStatus,
+        markNotificationRead,
+        refresh,
+      }}
     >
       {children}
     </ItemContext.Provider>

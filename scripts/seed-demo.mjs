@@ -50,9 +50,9 @@ async function ensureDemoUser(email, fullName, role) {
 }
 
 async function seed() {
-  const student = await ensureDemoUser("student.demo@balik.test", "Demo Student", "user");
-  const claimant = await ensureDemoUser("claimant.demo@balik.test", "Demo Claimant", "user");
-  const admin = await ensureDemoUser("admin.demo@balik.test", "Demo Admin", "admin");
+  const student = await ensureDemoUser("student.demo@cvsu.edu.ph", "Demo Student", "user");
+  const claimant = await ensureDemoUser("claimant.demo@cvsu.edu.ph", "Demo Claimant", "user");
+  const admin = await ensureDemoUser("admindemo103@gmail.com", "Demo Admin", "admin");
 
   const { error: itemError } = await supabase.from("items").upsert([
     {
@@ -66,6 +66,7 @@ async function seed() {
       item_date: "2026-11-12",
       reporter: "BALIK user",
       status: "Open",
+      review_status: "approved",
     },
     {
       id: "20000000-0000-4000-8000-000000000002",
@@ -78,6 +79,7 @@ async function seed() {
       item_date: "2026-11-13",
       reporter: "BALIK user",
       status: "Open",
+      review_status: "approved",
     },
     {
       id: "20000000-0000-4000-8000-000000000003",
@@ -90,6 +92,7 @@ async function seed() {
       item_date: "2026-11-14",
       reporter: "BALIK user",
       status: "Open",
+      review_status: "approved",
     },
   ]);
   if (itemError) throw itemError;
@@ -105,19 +108,27 @@ async function seed() {
   });
   if (claimError) throw claimError;
 
-  const { error: messageError } = await supabase.from("messages").upsert({
-    id: "40000000-0000-4000-8000-000000000001",
-    claim_id: claimId,
-    sender_id: claimant.id,
-    body: "Hi, I submitted a claim for this bottle. Thanks for reviewing it.",
-  });
+  const { error: messageError } = await supabase.from("messages").upsert([
+    {
+      id: "40000000-0000-4000-8000-000000000001",
+      claim_id: claimId,
+      sender_id: claimant.id,
+      body: "Hi, I submitted a claim for this bottle. Thanks for getting in touch.",
+    },
+    {
+      id: "40000000-0000-4000-8000-000000000002",
+      claim_id: claimId,
+      sender_id: student.id,
+      body: "Hello, thanks for the details. Let's arrange a safe handoff on campus.",
+    },
+  ]);
   if (messageError) throw messageError;
 
   console.log("Demo accounts created. Save these generated passwords now:");
   console.log(`User:  ${student.email}  /  ${student.password}`);
   console.log(`Claimant: ${claimant.email}  /  ${claimant.password}`);
   console.log(`Admin: ${admin.email}  /  ${admin.password}`);
-  console.log("Seeded three sample item reports and a claim chat for testing.");
+  console.log("Seeded three sample item reports and a reporter-claimant conversation.");
 }
 
 seed().catch((error) => {

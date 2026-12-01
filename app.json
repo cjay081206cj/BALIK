@@ -2,6 +2,7 @@
   "expo": {
     "name": "BALIK",
     "slug": "balik-lost-and-found",
+    "scheme": "balik",
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",

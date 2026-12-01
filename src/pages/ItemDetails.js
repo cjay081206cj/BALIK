@@ -35,6 +35,11 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
       <Text style={styles.type}>{item.type.toUpperCase()} ITEM</Text>
       <Text style={styles.title}>{item.title}</Text>
       <StatusBadge status={item.status} />
+      {item.reviewStatus && item.reviewStatus !== "approved" && (
+        <Text style={styles.reviewStatus}>
+          {item.reviewStatus === "pending" ? "Awaiting admin review" : `Rejected: ${item.rejectionReason || "No reason provided."}`}
+        </Text>
+      )}
       <View style={styles.infoCard}>
         {[
           ["Category", item.category],
@@ -48,7 +53,7 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
       <Text style={styles.heading}>Description</Text>
       <Text style={styles.description}>{item.description}</Text>
 
-      {item.type === "Found" && item.status === "Open" && (
+      {item.reviewStatus === "approved" && item.type === "Found" && item.status === "Open" && (
         <View style={styles.claimCard}>
           <Text style={styles.heading}>Is this your item?</Text>
           {!user ? (
@@ -67,7 +72,7 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
           )}
         </View>
       )}
-      {item.type === "Found" && item.status === "Pending Claim" && (
+      {item.reviewStatus === "approved" && item.type === "Found" && item.status === "Pending Claim" && (
         <Text style={styles.help}>A claim for this item is under administrator review.</Text>
       )}
       <Text style={styles.disclaimer}>For safety, arrange item verification through authorized campus personnel. Do not publish passwords, ID numbers, or other sensitive information.</Text>
@@ -83,6 +88,7 @@ const styles = StyleSheet.create({
   photoText: { color: colors.blue, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginTop: 5 },
   type: { color: colors.blue, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },
   title: { color: colors.navy, fontSize: 25, fontWeight: "900", marginVertical: 7 },
+  reviewStatus: { color: colors.blue, fontSize: 11, lineHeight: 16, marginTop: 7 },
   infoCard: { backgroundColor: colors.white, borderRadius: 13, borderWidth: 1, borderColor: colors.border, padding: 14, marginTop: 18 },
   infoRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: "#F0F1F3" },
   infoLabel: { color: colors.muted, fontSize: 11 },

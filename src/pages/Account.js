@@ -4,7 +4,7 @@ import Navbar from "../components/Navbar";
 import { useAuth } from "../context/AuthContext";
 import { colors } from "../styles/theme";
 
-export default function Account() {
+export default function Account({ hideNavbar = false }) {
   const { user, profile, signOut } = useAuth();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -23,7 +23,7 @@ export default function Account() {
 
   return (
     <View style={styles.page}>
-      <Navbar title="Your account" subtitle="Your BALIK sign-in details." />
+      {!hideNavbar && <Navbar title="Your account" subtitle="Your BALIK sign-in details." />}
       <View style={styles.card}>
         <Text style={styles.name}>{profile?.full_name || "BALIK user"}</Text>
         <Text style={styles.email}>{user?.email}</Text>
