@@ -1,82 +1,104 @@
-# BALIK – Lost and Found Mobile Application
+# BALIK – Campus Lost and Found
 
-A beginner-friendly React Native + Expo starter project adapted from the structure and learning approach of the "Build an Album Tracker with React" laboratory manual.
-
-## Included in this starter
-
-- Home dashboard with lost/found counts
-- Browse and search item reports
-- Lost item and found item report form
-- My Reports list with Lost/Found filters
-- Item details and claim request form
-- Shared item state using React Context API
-- Local persistence using AsyncStorage
-- Reusable components, pages, hooks, services, and theme files
+BALIK is an Expo app for browsing campus lost-and-found reports, submitting reports and claims, and letting administrators review claims.
 
 ## Requirements
 
-- Node.js LTS (18 or newer; use a currently supported LTS version)
-- VS Code
-- Expo Go on an Android phone, or an Android emulator
-- Internet connection for initial package installation
+- Node.js LTS
+- A Supabase project
+- Internet access while using the hosted Supabase project
+- Expo Go or an Android emulator for mobile testing
 
-## Run the project
+## Supabase setup
 
-1. Extract the BALIK folder.
-2. Open the BALIK folder in VS Code.
-3. Open Terminal > New Terminal.
-4. Install dependencies:
+1. Create a Supabase project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. In the Supabase dashboard, open **SQL Editor** and run the SQL files in `supabase/migrations/` in filename order. These create the tables, signup profile trigger, row-level security policies, chat, report review workflow, notifications, email restriction for students, and archive scheduler. If you already ran earlier migrations, run every newer migration that has not yet been applied. Students must use `@cvsu.edu.ph`; only `admindemo103@gmail.com` is additionally allowed for the designated admin.
+3. Keep the project's **Project URL** and **publishable (anon) key** in the root `.env.local` file:
 
-   ```bash
-   npm install
+   ```dotenv
+   EXPO_PUBLIC_SUPABASE_URL=https://your-project-id.supabase.co
+   EXPO_PUBLIC_SUPABASE_ANON_KEY=your-publishable-key
    ```
 
-5. Start Expo:
+   Replace the example values with the values from your own Supabase project's API settings. The URL must be your project's real `https://<project-ref>.supabase.co` URL, and the key must be its publishable (anon) key; the example values are placeholders and will not connect. `.env.local` is git-ignored. Never put a `service_role` key in an `EXPO_PUBLIC_` variable or in the app.
 
-   ```bash
-   npx expo start
+   For signup confirmation and password reset links, add the app's current web origin and `balik://reset-password` under **Authentication → URL Configuration → Redirect URLs** in Supabase. Sign up the designated admin email once, confirm it, then promote its profile in SQL Editor:
+
+   ```sql
+   update public.profiles p
+   set role = 'admin'
+   from auth.users u
+   where p.id = u.id
+     and lower(u.email) = 'admindemo103@gmail.com';
    ```
 
-6. Install Expo Go on your Android phone.
-7. Make sure your phone and computer are connected to the same Wi-Fi network.
-8. Scan the QR code shown in the terminal using Expo Go.
+4. For local demo data only, create two student test accounts, the designated admin, three sample reports, and a sample claim conversation using the setup script below. It requires the Supabase `service_role` key and runs only on your computer; do not run it against production if you do not want demo users or generated passwords.
 
-If Expo reports that a package version does not match the installed SDK, run:
+   In PowerShell, from the BALIK project folder:
 
-```bash
-npx expo install --fix
+   ```powershell
+   $env:SUPABASE_URL = "https://your-project-id.supabase.co"
+   $secureKey = Read-Host "Paste the service_role key" -AsSecureString
+   $env:SUPABASE_SERVICE_ROLE_KEY = [System.Net.NetworkCredential]::new("", $secureKey).Password
+   try { npm run seed:demo } finally {
+     Remove-Item Env:SUPABASE_URL, Env:SUPABASE_SERVICE_ROLE_KEY -ErrorAction SilentlyContinue
+     $secureKey.Dispose()
+   }
+   ```
+
+   Find the `service_role` key in the Supabase dashboard's API settings.    The script creates a reporter account, a claimant account, and the designated admin account `admindemo103@gmail.com` with generated passwords, then prints the credentials once. Save them securely. The reporter and claimant accounts let you test their private conversation; the admin account is for reviewing the claim. Running the script again rotates all demo passwords, including the admin password, and resets the sample reports and conversation.
+
+   Do not share the service-role key or commit it. The script bypasses row-level security and must remain a local setup tool.
+
+## Run BALIK
+
+```powershell
+npm install
+npx expo start
 ```
 
-Then restart with:
+Press `w` to open the app in a browser, or scan the QR code with Expo Go. Restart Expo after changing `.env.local`. The app uses the hosted Supabase project, so login and data operations require an internet connection.
 
-```bash
-npx expo start -c
+## Behavior
+
+- Anyone can browse reports without signing in.
+- Signing in is required to submit an item report or claim.
+- Public sign-up creates regular user accounts only.
+- Sign-up, sign-in, and password recovery require a `@cvsu.edu.ph` email address.
+- An administrator account receives the separate Admin dashboard; its role is granted by the demo setup script, not by public sign-up.
+- New reports are private to their reporter and admins until an admin approves them. Rejections include a reason visible to the reporter.
+- Admin claim approvals run atomically, close other pending claims for that item, and notify affected users.
+- Report and claim decisions create user notifications and admin activity records.
+- The reporter of a found item and its claimant have a private, persistent realtime conversation linked to that claim. The reporter is notified when a claim is submitted.
+- Found reports still open and without a pending claim are archived 30 days after submission. Supabase Cron checks hourly. Archived reports are hidden from public browsing; admins can view and restore them.
+- Reporters can see claims on their found items, and claimants can see the claims they submitted. Only those two participants can read or send messages; admins can review, approve, or reject claims but cannot join the conversation.
+- Row-level security policies enforce these permissions in Supabase, not only in the app UI.
+
+## Test the reporter–claimant conversation
+
+1. Sign in as the generated reporter account and open **My Reports → Conversations** to see a claim on the found item.
+2. Sign in as the generated claimant account in a separate browser profile or device and open **My Reports → Conversations**.
+3. Open the same item conversation from either account and send a message. The admin can review the claim but has no chat access.
+
+## Test archiving without waiting 30 days
+
+In the Supabase SQL Editor, run this against the seeded **Set of keys** report:
+
+```sql
+update public.items
+set archive_after = now() - interval '31 days'
+where id = '20000000-0000-4000-8000-000000000003';
+
+select public.archive_unclaimed_found_items();
 ```
 
-## Main folder responsibilities
+The report should appear under **Admin → Archived**. Restoring it starts a new 30-day archive period.
 
-- `src/components/`: small reusable UI elements
-- `src/pages/`: application screens
-- `src/context/`: shared application state
-- `src/hooks/`: reusable state and storage logic
-- `src/services/`: filtering and business logic
-- `src/styles/`: shared colors and theme
+## Project structure
 
-## Important scope notes
-
-This is a **front-end prototype**. Reports are stored on the current device using AsyncStorage. They are not synchronized between different phones or users.
-
-The current My Reports screen shows all reports stored locally. Real per-user report ownership requires authentication and a backend user ID.
-
-The item photo field currently accepts an image URL as text. Native gallery/camera upload is not yet implemented.
-
-The claim request is stored locally and is not sent to a real administrator. A production release needs a backend, database, authentication, administrator verification, and secure claim handling.
-
-## Suggested next milestones
-
-1. Test the screens and local persistence.
-2. Add image picker support.
-3. Add login and registration.
-4. Connect a backend and database.
-5. Add an administrator dashboard and claim approval.
-6. Test on multiple phones.
+- `src/components/`: reusable UI components
+- `src/pages/`: app screens, including sign-in and admin dashboard
+- `src/context/`: authentication and shared report data
+- `src/services/`: Supabase client and item utilities
+- `supabase/migrations/`: database schema and access policies
+- `scripts/seed-demo.mjs`: creates demo accounts and sample reports
