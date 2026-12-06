@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from "react";
 import { Linking, Platform } from "react-native";
 import { setRememberSession, supabase, supabaseConfigured } from "../services/supabase";
 import { isAllowedAuthEmail } from "../services/authService";
+import { unregisterPushToken } from "../services/pushNotifications";
 
 const AuthContext = createContext(null);
 
@@ -190,6 +191,7 @@ export function AuthProvider({ children }) {
   };
 
   const signOut = async () => {
+    if (session?.user?.id) await unregisterPushToken(session.user.id);
     const { error } = await supabase.auth.signOut();
     if (error) throw error;
   };

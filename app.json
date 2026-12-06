@@ -6,9 +6,24 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
+    "android": {
+      "package": "com.balik.lostandfound",
+      "googleServicesFile": "./google-services.json"
+    },
+    "plugins": [
+      "expo-notifications"
+    ],
     "splash": {
       "backgroundColor": "#F5F7FA"
     },
-    "assetBundlePatterns": ["**/*"]
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "d48f8fa1-ded8-4b44-b3a7-442d5a372597"
+      }
+    },
+    "owner": "primooos-team"
   }
 }

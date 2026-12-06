@@ -59,6 +59,37 @@ npx expo start
 
 Press `w` to open the app in a browser, or scan the QR code with Expo Go. Restart Expo after changing `.env.local`. The app uses the hosted Supabase project, so login and data operations require an internet connection.
 
+## Android push notifications
+
+BALIK sends Android push notifications for new claim requests and new chat messages. The recipient must have the app installed, be signed in, and allow notifications. The app also stores a corresponding in-app notification.
+
+1. Apply `supabase/migrations/20261206180500_push_notifications.sql` and `supabase/migrations/20261206200600_grant_push_token_service_role.sql` in the Supabase SQL Editor after the earlier migrations.
+2. Log in to the Supabase CLI, link this project, and deploy the Edge Function:
+
+   ```bash
+   npx supabase login
+   npx supabase link --project-ref <your-project-ref>
+   npx supabase functions deploy send-push-notification
+   ```
+
+   The function uses Supabase's Edge Function environment variables. The service-role key stays on Supabase and must never be added to the app.
+3. Configure EAS and Android push credentials:
+
+   ```bash
+   npx eas-cli@latest login
+   npx eas-cli@latest init
+   ```
+
+   Keep the EAS project ID added by `eas init` in `app.json`. Configure an FCM v1 service account for the Android app (`com.balik.lostandfound`) in EAS credentials.
+4. Build and install the development version on the Android phone. Remote push notifications do not work in Expo Go for this SDK:
+
+   ```bash
+   npx eas-cli@latest build --profile development --platform android
+   npx expo start --dev-client
+   ```
+
+   Sign in and allow notifications on each device that should receive them. The app registers the device token for the signed-in user and removes it when that user signs out.
+
 ## Behavior
 
 - Anyone can browse reports without signing in.

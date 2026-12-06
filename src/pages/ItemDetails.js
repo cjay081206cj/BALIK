@@ -29,7 +29,10 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.page}>
+    <ScrollView
+      contentContainerStyle={styles.page}
+      keyboardShouldPersistTaps="handled"
+    >
       <TouchableOpacity onPress={onBack}><Text style={styles.back}>← Back</Text></TouchableOpacity>
       <View style={styles.photo}><Text style={styles.photoIcon}>▧</Text><Text style={styles.photoText}>ITEM PHOTO</Text></View>
       <Text style={styles.type}>{item.type.toUpperCase()} ITEM</Text>

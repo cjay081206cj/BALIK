@@ -1,6 +1,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthContext";
 import { supabase } from "../services/supabase";
+import { sendPushNotification } from "../services/pushNotifications";
 
 const ItemContext = createContext(null);
 
@@ -166,13 +167,20 @@ export function ItemProvider({ children }) {
   const requestClaim = async (itemId, message) => {
     if (!user) throw new Error("Sign in before submitting a claim.");
 
-    const { error: claimError } = await supabase.from("claims").insert({
-      item_id: itemId,
-      claimant_id: user.id,
-      claimant_name: profile?.full_name || user.email,
-      message,
-    });
+    const { data: claim, error: claimError } = await supabase
+      .from("claims")
+      .insert({
+        item_id: itemId,
+        claimant_id: user.id,
+        claimant_name: profile?.full_name || user.email,
+        message,
+      })
+      .select("id")
+      .single();
     if (claimError) throw claimError;
+    sendPushNotification("new_claim_request", claim.id).catch((pushError) => {
+      console.error("Claim request was saved, but its push notification could not be sent:", pushError);
+    });
     await refresh();
   };
 

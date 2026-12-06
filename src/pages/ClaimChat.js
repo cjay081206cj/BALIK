@@ -3,6 +3,7 @@ import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from 
 import Navbar from "../components/Navbar";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
+import { sendPushNotification } from "../services/pushNotifications";
 import { colors } from "../styles/theme";
 
 function mergeMessages(current, incoming) {
@@ -86,6 +87,9 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
       if (sendError) throw sendError;
       setMessages((current) => mergeMessages(current, [data]));
       setDraft("");
+      sendPushNotification("new_chat_message", data.id).catch((pushError) => {
+        console.error("Chat message was saved, but its push notification could not be sent:", pushError);
+      });
     } catch (sendError) {
       setError(sendError.message);
     } finally {
