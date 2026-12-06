@@ -1,9 +1,15 @@
 import React, { useEffect, useRef, useState } from "react";
-import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet } from "react-native";
+import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Image } from "react-native";
 import Navbar from "../components/Navbar";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../services/supabase";
 import { sendPushNotification } from "../services/pushNotifications";
+import {
+  addChatImageUrls,
+  deleteChatPhoto,
+  pickImage,
+  uploadChatPhoto,
+} from "../services/imageUploads";
 import { colors } from "../styles/theme";
 
 function mergeMessages(current, incoming) {
@@ -18,6 +24,7 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
   const { user } = useAuth();
   const [messages, setMessages] = useState([]);
   const [draft, setDraft] = useState("");
+  const [photo, setPhoto] = useState(null);
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +48,17 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
           filter: `claim_id=eq.${claim.id}`,
         },
         ({ new: message }) => {
-          if (active) setMessages((current) => mergeMessages(current, [message]));
+          addChatImageUrls([message])
+            .then(([messageWithImage]) => {
+              if (active) setMessages((current) => mergeMessages(current, [messageWithImage]));
+            })
+            .catch((imageError) => {
+              console.error("Could not load the chat photo:", imageError);
+              if (active) {
+                setMessages((current) => mergeMessages(current, [message]));
+                setError("A chat photo could not be loaded. Reopen the conversation and try again.");
+              }
+            });
         }
       )
       .subscribe((status) => {
@@ -51,12 +68,13 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
       });
 
     supabase.from("messages")
-      .select("id, claim_id, sender_id, body, created_at")
+      .select("id, claim_id, sender_id, body, image_path, created_at")
       .eq("claim_id", claim.id)
       .order("created_at", { ascending: true })
-      .then(({ data, error: loadError }) => {
+      .then(async ({ data, error: loadError }) => {
         if (loadError) throw loadError;
-        if (active) setMessages((current) => mergeMessages(current, data));
+        const messagesWithImages = await addChatImageUrls(data);
+        if (active) setMessages((current) => mergeMessages(current, messagesWithImages));
       })
       .catch((loadError) => {
         console.error("Could not load claim chat:", loadError);
@@ -72,26 +90,60 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
     };
   }, [claim.id]);
 
+  const choosePhoto = async () => {
+    try {
+      const selectedPhoto = await pickImage();
+      if (selectedPhoto) setPhoto(selectedPhoto);
+    } catch (pickError) {
+      setError(pickError.message);
+    }
+  };
+
   const sendMessage = async () => {
     const body = draft.trim();
-    if (!body || busy) return;
+    if ((!body && !photo) || busy) return;
 
     setBusy(true);
     setError("");
+    let uploadedPath;
+    let savedMessage;
     try {
+      if (photo) uploadedPath = await uploadChatPhoto(claim.id, photo);
       const { data, error: sendError } = await supabase
         .from("messages")
-        .insert({ claim_id: claim.id, sender_id: user.id, body })
-        .select("id, claim_id, sender_id, body, created_at")
+        .insert({
+          claim_id: claim.id,
+          sender_id: user.id,
+          body: body || null,
+          image_path: uploadedPath || null,
+        })
+        .select("id, claim_id, sender_id, body, image_path, created_at")
         .single();
       if (sendError) throw sendError;
-      setMessages((current) => mergeMessages(current, [data]));
+      savedMessage = data;
       setDraft("");
+      setPhoto(null);
       sendPushNotification("new_chat_message", data.id).catch((pushError) => {
         console.error("Chat message was saved, but its push notification could not be sent:", pushError);
       });
+
+      const [messageWithImage] = await addChatImageUrls([data]);
+      setMessages((current) => mergeMessages(current, [messageWithImage]));
     } catch (sendError) {
-      setError(sendError.message);
+      if (uploadedPath && !savedMessage) {
+        try {
+          await deleteChatPhoto(uploadedPath);
+        } catch (cleanupError) {
+          console.error("Could not remove the chat photo after message sending failed:", cleanupError);
+        }
+      }
+      if (savedMessage) {
+        setMessages((current) => mergeMessages(current, [savedMessage]));
+        setError("Your message was sent, but its photo preview could not be loaded. Reopen the conversation to try again.");
+        console.error("Chat message was saved, but its photo URL could not be created:", sendError);
+      } else {
+        setError(sendError.message);
+      }
     } finally {
       setBusy(false);
     }
@@ -121,7 +173,10 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
                 <Text style={[styles.sender, mine && styles.ownSender]}>
                   {mine ? "You" : otherParticipantName}
                 </Text>
-                <Text style={[styles.body, mine && styles.ownBody]}>{message.body}</Text>
+                {message.body && <Text style={[styles.body, mine && styles.ownBody]}>{message.body}</Text>}
+                {message.imageUrl && (
+                  <Image source={{ uri: message.imageUrl }} style={styles.messagePhoto} resizeMode="cover" />
+                )}
                 <Text style={[styles.time, mine && styles.ownTime]}>
                   {new Date(message.created_at).toLocaleString()}
                 </Text>
@@ -130,7 +185,18 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
           })}
         </ScrollView>
         {!!error && <Text style={styles.error}>{error}</Text>}
+        {photo && (
+          <View style={styles.selectedPhoto}>
+            <Image source={{ uri: photo.uri }} style={styles.selectedPhotoPreview} resizeMode="cover" />
+            <TouchableOpacity onPress={() => setPhoto(null)}>
+              <Text style={styles.removePhoto}>Remove photo</Text>
+            </TouchableOpacity>
+          </View>
+        )}
         <View style={styles.composer}>
+          <TouchableOpacity disabled={busy} style={styles.photoButton} onPress={choosePhoto}>
+            <Text style={styles.photoButtonText}>Photo</Text>
+          </TouchableOpacity>
           <TextInput
             style={styles.input}
             value={draft}
@@ -140,7 +206,11 @@ export default function ClaimChat({ claim, onBack, hideNavbar = false }) {
             multiline
             maxLength={2000}
           />
-          <TouchableOpacity disabled={busy || !draft.trim()} style={styles.sendButton} onPress={sendMessage}>
+          <TouchableOpacity
+            disabled={busy || (!draft.trim() && !photo)}
+            style={[styles.sendButton, (busy || (!draft.trim() && !photo)) && styles.disabled]}
+            onPress={sendMessage}
+          >
             <Text style={styles.sendText}>{busy ? "..." : "Send"}</Text>
           </TouchableOpacity>
         </View>
@@ -158,6 +228,7 @@ const styles = StyleSheet.create({
   message: { maxWidth: "86%", borderRadius: 13, padding: 10, marginBottom: 9 },
   ownMessage: { alignSelf: "flex-end", backgroundColor: colors.blue },
   otherMessage: { alignSelf: "flex-start", backgroundColor: colors.background },
+  messagePhoto: { width: 220, height: 170, borderRadius: 9, marginTop: 4, backgroundColor: colors.lightBlue },
   sender: { color: colors.navy, fontSize: 9, fontWeight: "900", marginBottom: 4 },
   ownSender: { color: colors.white },
   body: { color: colors.text, fontSize: 12, lineHeight: 17 },
@@ -165,8 +236,14 @@ const styles = StyleSheet.create({
   time: { color: colors.muted, fontSize: 8, marginTop: 5 },
   ownTime: { color: "#D6E2EC" },
   error: { color: colors.red, fontSize: 10, paddingHorizontal: 10, paddingBottom: 6 },
+  selectedPhoto: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 6 },
+  selectedPhotoPreview: { width: 52, height: 52, borderRadius: 8, backgroundColor: colors.lightBlue },
+  removePhoto: { color: colors.red, fontSize: 10, fontWeight: "700" },
   composer: { flexDirection: "row", alignItems: "flex-end", gap: 8, padding: 10, borderTopWidth: 1, borderTopColor: colors.border },
+  photoButton: { backgroundColor: colors.lightBlue, paddingHorizontal: 11, paddingVertical: 12, borderRadius: 10 },
+  photoButtonText: { color: colors.navy, fontWeight: "900", fontSize: 10 },
   input: { flex: 1, minHeight: 42, maxHeight: 100, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 8, color: colors.text, fontSize: 12 },
   sendButton: { backgroundColor: colors.blue, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10 },
+  disabled: { opacity: 0.6 },
   sendText: { color: colors.white, fontWeight: "900", fontSize: 11 },
 });

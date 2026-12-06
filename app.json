@@ -11,7 +11,14 @@
       "googleServicesFile": "./google-services.json"
     },
     "plugins": [
-      "expo-notifications"
+      "expo-notifications",
+      [
+        "expo-image-picker",
+        {
+          "microphonePermission": false,
+          "photosPermission": "BALIK uses your selected photos to add item reports and share images in conversations."
+        }
+      ]
     ],
     "splash": {
       "backgroundColor": "#F5F7FA"

@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { ScrollView, View, Text, TouchableOpacity, TextInput, StyleSheet, Alert } from "react-native";
+import { ScrollView, View, Text, TouchableOpacity, TextInput, StyleSheet, Alert, Image } from "react-native";
 import StatusBadge from "../components/StatusBadge";
 import { useItems } from "../context/ItemContext";
 import { useAuth } from "../context/AuthContext";
@@ -34,7 +34,11 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
       keyboardShouldPersistTaps="handled"
     >
       <TouchableOpacity onPress={onBack}><Text style={styles.back}>← Back</Text></TouchableOpacity>
-      <View style={styles.photo}><Text style={styles.photoIcon}>▧</Text><Text style={styles.photoText}>ITEM PHOTO</Text></View>
+      {item.imageUrl ? (
+        <Image source={{ uri: item.imageUrl }} style={styles.photo} resizeMode="cover" />
+      ) : (
+        <View style={styles.photo}><Text style={styles.photoIcon}>▧</Text><Text style={styles.photoText}>NO ITEM PHOTO</Text></View>
+      )}
       <Text style={styles.type}>{item.type.toUpperCase()} ITEM</Text>
       <Text style={styles.title}>{item.title}</Text>
       <StatusBadge status={item.status} />
@@ -86,7 +90,7 @@ export default function ItemDetails({ item, onBack, onSignIn }) {
 const styles = StyleSheet.create({
   page: { padding: 20, paddingBottom: 35 },
   back: { color: colors.blue, fontSize: 13, fontWeight: "800", marginBottom: 15 },
-  photo: { height: 175, backgroundColor: colors.lightBlue, borderRadius: 18, alignItems: "center", justifyContent: "center", marginBottom: 18 },
+  photo: { width: "100%", height: 175, backgroundColor: colors.lightBlue, borderRadius: 18, alignItems: "center", justifyContent: "center", marginBottom: 18 },
   photoIcon: { color: colors.blue, fontSize: 45 },
   photoText: { color: colors.blue, fontSize: 9, fontWeight: "900", letterSpacing: 1.5, marginTop: 5 },
   type: { color: colors.blue, fontSize: 10, fontWeight: "900", letterSpacing: 1.4 },

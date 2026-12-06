@@ -90,6 +90,10 @@ BALIK sends Android push notifications for new claim requests and new chat messa
 
    Sign in and allow notifications on each device that should receive them. The app registers the device token for the signed-in user and removes it when that user signs out.
 
+5. Apply `supabase/migrations/20261206223000_item_and_chat_photo_uploads.sql` in the Supabase SQL Editor. Item photos use a public bucket because approved reports are public; conversation photos use a private bucket accessible only to the claim's reporter and claimant.
+
+Reports and conversations can attach JPEG, PNG, WebP, or HEIC photos up to 8 MB from the device photo library.
+
 ### Standalone APK for sharing
 
 The `preview` profile creates an installable APK that does not need Expo Go, a development server, or the developer's computer. Add `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` to the EAS `preview` environment in the Expo dashboard; these client-side values are bundled into the app. Never add a Supabase `service_role` key to EAS app variables.

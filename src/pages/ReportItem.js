@@ -1,8 +1,10 @@
 import React, { useState } from "react";
-import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert } from "react-native";
+import { ScrollView, View, Text, TextInput, TouchableOpacity, StyleSheet, Alert, Image } from "react-native";
 import Navbar from "../components/Navbar";
 import { useItems } from "../context/ItemContext";
+import { useAuth } from "../context/AuthContext";
 import { CATEGORIES } from "../services/itemService";
+import { deleteItemPhoto, pickImage, uploadItemPhoto } from "../services/imageUploads";
 import { colors } from "../styles/theme";
 
 const Field = ({ label, value, onChangeText, placeholder, multiline = false }) => (
@@ -22,20 +24,35 @@ const Field = ({ label, value, onChangeText, placeholder, multiline = false }) =
 
 export default function ReportItem({ onSubmitted, hideNavbar = false }) {
   const { addItem } = useItems();
+  const { user } = useAuth();
   const [type, setType] = useState("Lost");
   const [title, setTitle] = useState("");
   const [category, setCategory] = useState("Personal Items");
   const [description, setDescription] = useState("");
   const [location, setLocation] = useState("");
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
-  const [imageUrl, setImageUrl] = useState("");
+  const [photo, setPhoto] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const choosePhoto = async () => {
+    try {
+      const selectedPhoto = await pickImage();
+      if (selectedPhoto) setPhoto(selectedPhoto);
+    } catch (error) {
+      Alert.alert("Could not choose photo", error.message);
+    }
+  };
 
   const submit = async () => {
+    if (busy) return;
     if (!title.trim() || !description.trim() || !location.trim()) {
       Alert.alert("Missing information", "Please complete the item name, description, and location.");
       return;
     }
+    setBusy(true);
+    let uploadedPhoto;
     try {
+      if (photo) uploadedPhoto = await uploadItemPhoto(user.id, photo);
       await addItem({
         type,
         title: title.trim(),
@@ -44,14 +61,24 @@ export default function ReportItem({ onSubmitted, hideNavbar = false }) {
         location: location.trim(),
         date,
         reporter: "BALIK user",
-        imageUrl: imageUrl.trim(),
+        imageUrl: uploadedPhoto?.url || "",
       });
+      uploadedPhoto = null;
       Alert.alert("Report submitted", "Your report is awaiting admin review. It will appear in Browse after approval.");
-      setTitle(""); setDescription(""); setLocation(""); setImageUrl("");
+      setTitle(""); setDescription(""); setLocation(""); setPhoto(null);
       setType("Lost"); setCategory("Personal Items");
       onSubmitted?.();
     } catch (error) {
+      if (uploadedPhoto?.path) {
+        try {
+          await deleteItemPhoto(uploadedPhoto.path);
+        } catch (cleanupError) {
+          console.error("Could not remove the item photo after report submission failed:", cleanupError);
+        }
+      }
       Alert.alert("Could not submit report", error.message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -79,9 +106,22 @@ export default function ReportItem({ onSubmitted, hideNavbar = false }) {
       <Field label="Location *" value={location} onChangeText={setLocation} placeholder="Where was it lost or found?" />
       <Field label="Date (YYYY-MM-DD)" value={date} onChangeText={setDate} placeholder="2026-11-15" />
       <Text style={styles.accountNote}>Your name is not shown on public reports.</Text>
-      <Field label="Photo URL (optional)" value={imageUrl} onChangeText={setImageUrl} placeholder="https://..." />
-      <Text style={styles.note}>Photo upload from your phone gallery will be added in a later development step.</Text>
-      <TouchableOpacity style={styles.submit} onPress={submit}><Text style={styles.submitText}>Submit report</Text></TouchableOpacity>
+      <Text style={[styles.label, styles.photoLabel]}>Item photo (optional)</Text>
+      {photo && <Image source={{ uri: photo.uri }} style={styles.photoPreview} resizeMode="cover" />}
+      <View style={styles.photoActions}>
+        <TouchableOpacity style={styles.photoButton} onPress={choosePhoto}>
+          <Text style={styles.photoButtonText}>{photo ? "Choose another photo" : "Choose from gallery"}</Text>
+        </TouchableOpacity>
+        {photo && (
+          <TouchableOpacity onPress={() => setPhoto(null)}>
+            <Text style={styles.removePhoto}>Remove</Text>
+          </TouchableOpacity>
+        )}
+      </View>
+      <Text style={styles.note}>Choose a JPEG, PNG, WebP, or HEIC photo up to 8 MB.</Text>
+      <TouchableOpacity disabled={busy} style={[styles.submit, busy && styles.disabled]} onPress={submit}>
+        <Text style={styles.submitText}>{busy ? "Submitting..." : "Submit report"}</Text>
+      </TouchableOpacity>
     </ScrollView>
   );
 }
@@ -104,6 +144,13 @@ const styles = StyleSheet.create({
   categoryTextActive: { color: colors.navy, fontWeight: "800" },
   note: { color: colors.muted, fontSize: 10, marginTop: 8, lineHeight: 15 },
   accountNote: { color: colors.muted, fontSize: 10, marginTop: 14 },
+  photoLabel: { marginTop: 17 },
+  photoPreview: { width: "100%", height: 190, borderRadius: 12, backgroundColor: colors.lightBlue },
+  photoActions: { flexDirection: "row", alignItems: "center", gap: 14, marginTop: 10 },
+  photoButton: { backgroundColor: colors.lightBlue, borderRadius: 10, paddingVertical: 11, paddingHorizontal: 13 },
+  photoButtonText: { color: colors.navy, fontSize: 11, fontWeight: "800" },
+  removePhoto: { color: colors.red, fontSize: 11, fontWeight: "700" },
   submit: { backgroundColor: colors.blue, borderRadius: 12, padding: 15, alignItems: "center", marginTop: 20 },
+  disabled: { opacity: 0.6 },
   submitText: { color: colors.white, fontSize: 13, fontWeight: "900" },
 });
