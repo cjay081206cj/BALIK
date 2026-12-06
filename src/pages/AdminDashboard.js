@@ -45,13 +45,21 @@ function ShortcutCard({ title, count, onPress, wide }) {
   );
 }
 
-function SectionButton({ section, selected, onPress }) {
+function SectionButton({ section, selected, onPress, wide }) {
   return (
     <TouchableOpacity
-      style={[styles.sideButton, selected && styles.sideButtonActive]}
+      style={[
+        styles.sideButton,
+        !wide && styles.mobileSectionButton,
+        selected && (wide ? styles.sideButtonActive : styles.mobileSectionButtonActive),
+      ]}
       onPress={onPress}
     >
-      <Text style={[styles.sideButtonText, selected && styles.sideButtonTextActive]}>
+      <Text style={[
+        styles.sideButtonText,
+        !wide && styles.mobileSectionButtonText,
+        selected && styles.sideButtonTextActive,
+      ]}>
         {section.label}
       </Text>
     </TouchableOpacity>
@@ -190,6 +198,7 @@ export default function AdminDashboard() {
       key={section.id}
       section={section}
       selected={activeSection === section.id}
+      wide={wide}
       onPress={() => openSection(section.id)}
     />
   ));
@@ -609,6 +618,9 @@ const styles = StyleSheet.create({
   sideButtonActive: { backgroundColor: colors.blue, borderLeftColor: colors.lightBlue },
   sideButtonText: { color: colors.lightBlue, fontSize: 11, fontWeight: "700" },
   sideButtonTextActive: { color: colors.white, fontWeight: "900" },
+  mobileSectionButton: { backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderLeftWidth: 1, borderLeftColor: colors.border, paddingVertical: 9, paddingHorizontal: 12, marginBottom: 2 },
+  mobileSectionButtonActive: { backgroundColor: colors.blue, borderColor: colors.blue, borderLeftColor: colors.blue },
+  mobileSectionButtonText: { color: colors.muted, fontSize: 10, fontWeight: "800" },
   content: { flex: 1 },
   pageHeader: { paddingHorizontal: 16, paddingTop: 16 },
   widePageHeader: { width: "100%", maxWidth: 1500, alignSelf: "center", paddingHorizontal: 24, paddingTop: 18 },
@@ -638,8 +650,8 @@ const styles = StyleSheet.create({
   signOutText: { color: colors.blue, fontSize: 10, fontWeight: "900" },
   refresh: { paddingVertical: 9, paddingHorizontal: 12, backgroundColor: colors.lightBlue, borderRadius: 8 },
   refreshText: { color: colors.blue, fontSize: 10, fontWeight: "800" },
-  mobileNavigation: { marginBottom: 10 },
-  mobileNavigationContent: { flexDirection: "row", gap: 6, paddingBottom: 2 },
+  mobileNavigation: { height: 44, flexGrow: 0, marginBottom: 10 },
+  mobileNavigationContent: { flexDirection: "row", alignItems: "center", gap: 6, paddingBottom: 2 },
   hero: { minHeight: 150, backgroundColor: colors.navy, borderRadius: 16, padding: 22, flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 16, marginBottom: 14 },
   heroCopy: { flex: 1 },
   heroEyebrow: { color: colors.lightBlue, fontSize: 9, fontWeight: "900", letterSpacing: 1.5 },

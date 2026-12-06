@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "157503885278",
+    "project_id": "balik-6c87e",
+    "storage_bucket": "balik-6c87e.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:157503885278:android:980446bab1fc5d7fc6574f",
+        "android_client_info": {
+          "package_name": "com.balik.lostandfound"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB6xrRcaQlVO85DTTs_byGh6qzkiQc8ZIc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

@@ -202,6 +202,8 @@ export default function AuthScreen({ onAuthenticated }) {
                   placeholder={mode === "signIn" ? "Enter your password" : "At least 8 characters"}
                   placeholderTextColor={colors.muted}
                   secureTextEntry={!passwordVisible}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   autoComplete={mode === "signIn" ? "current-password" : "new-password"}
                   editable={!busy}
                 />
@@ -223,6 +225,8 @@ export default function AuthScreen({ onAuthenticated }) {
                   placeholder="Re-enter your password"
                   placeholderTextColor={colors.muted}
                   secureTextEntry={!confirmPasswordVisible}
+                  autoCapitalize="none"
+                  autoCorrect={false}
                   autoComplete="new-password"
                   editable={!busy}
                 />

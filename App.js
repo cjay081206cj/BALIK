@@ -24,6 +24,7 @@ import Account from "./src/pages/Account";
 import AdminDashboard from "./src/pages/AdminDashboard";
 import { supabaseConfigured } from "./src/services/supabase";
 import { colors } from "./src/styles/theme";
+import { usePushNotifications } from "./src/hooks/usePushNotifications";
 
 const USER_NAV_ITEMS = [
   ["Home", "⌂"],
@@ -40,6 +41,7 @@ function AppContent() {
   const [selectedClaim, setSelectedClaim] = useState(null);
   const [chatReturnTab, setChatReturnTab] = useState("My Reports");
   const { user, profile, loading, profileError, recoveryMode, signOut } = useAuth();
+  usePushNotifications(user?.id);
   const { width } = useWindowDimensions();
   const wide = width >= 980;
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -258,7 +260,7 @@ function AppContent() {
         ) : isAdmin ? (
           <Account />
         ) : (
-          <View style={styles.portalLayout}>
+          <View style={[styles.portalLayout, !wide && styles.portalLayoutMobile]}>
             {wide && (
               <View style={styles.portalSidebar}>
                 <View>
@@ -327,6 +329,7 @@ const styles = StyleSheet.create({
   messagePage: { flex: 1, justifyContent: "center", padding: 28 },
   message: { color: colors.muted, fontSize: 13, lineHeight: 20, marginTop: 12 },
   portalLayout: { flex: 1, flexDirection: "row", backgroundColor: colors.background },
+  portalLayoutMobile: { flexDirection: "column" },
   portalSidebar: { width: 218, backgroundColor: colors.navy, paddingHorizontal: 14, paddingVertical: 16, justifyContent: "space-between" },
   portalSidebarAccount: { position: "relative", zIndex: 30, marginTop: 16 },
   portalBrandBlock: { paddingHorizontal: 10, paddingBottom: 22, borderBottomWidth: 1, borderBottomColor: colors.blue },
@@ -358,8 +361,8 @@ const styles = StyleSheet.create({
   portalHeaderWide: { width: "100%", maxWidth: 1500, alignSelf: "center", paddingHorizontal: 24, paddingTop: 18 },
   portalBreadcrumb: { color: colors.muted, fontSize: 9, fontWeight: "800", letterSpacing: 0.6 },
   portalPageTitle: { color: colors.text, fontSize: 19, fontWeight: "900", marginTop: 4 },
-  portalMobileNavigation: { marginBottom: 10 },
-  portalMobileNavigationContent: { flexDirection: "row", gap: 6, paddingHorizontal: 16, paddingBottom: 2 },
+  portalMobileNavigation: { height: 44, flexGrow: 0, marginBottom: 10 },
+  portalMobileNavigationContent: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingBottom: 2 },
   portalMobileAccount: { position: "relative", zIndex: 30, paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.background },
   portalAccountMenu: { position: "absolute", bottom: 56, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.border, borderRadius: 11, padding: 12, zIndex: 50, elevation: 8, shadowColor: "#000000", shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.14, shadowRadius: 10 },
   portalAccountMenuWide: { left: 0, width: "100%" },
